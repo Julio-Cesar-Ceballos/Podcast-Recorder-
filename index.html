@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PodcastStudio — Grabador Profesional</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a28;
+    --surface3: #22223a;
+    --accent: #ff4d6d;
+    --accent2: #c77dff;
+    --accent3: #4cc9f0;
+    --gold: #ffd60a;
+    --text: #e8e8f0;
+    --text-dim: #7a7a9a;
+    --border: rgba(255,255,255,0.07);
+    --glow: rgba(255,77,109,0.3);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 1000; opacity: 0.4;
+  }
+
+  /* Mesh background */
+  .mesh {
+    position: fixed; inset: 0; pointer-events: none;
+    background: 
+      radial-gradient(ellipse at 20% 20%, rgba(199,125,255,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(76,201,240,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 0%, rgba(255,77,109,0.05) 0%, transparent 40%);
+  }
+
+  header {
+    padding: 24px 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: relative; z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 900;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.5px;
+  }
+  .logo span { font-style: italic; }
+
+  .header-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px; color: var(--text-dim);
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+
+  .main {
+    max-width: 1100px; margin: 0 auto;
+    padding: 40px 40px;
+    position: relative; z-index: 10;
+  }
+
+  /* Recording section */
+  .record-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px; padding: 40px;
+    margin-bottom: 24px;
+    position: relative; overflow: hidden;
+  }
+
+  .record-section::after {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4;
+  }
+
+  .section-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 24px;
+  }
+
+  /* Waveform / Visualizer */
+  .visualizer-wrap {
+    background: var(--surface2);
+    border-radius: 16px; border: 1px solid var(--border);
+    height: 120px; position: relative; overflow: hidden;
+    margin-bottom: 24px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  #waveformCanvas {
+    width: 100%; height: 100%; display: block;
+  }
+
+  .vis-overlay {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .vis-idle {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px; color: var(--text-dim);
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+
+  .btn-record {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: var(--accent);
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    box-shadow: 0 0 0 0 var(--glow);
+    flex-shrink: 0;
+  }
+  .btn-record:hover { transform: scale(1.05); }
+  .btn-record.recording {
+    animation: pulse-record 1.5s infinite;
+    background: #ff1a1a;
+  }
+  @keyframes pulse-record {
+    0% { box-shadow: 0 0 0 0 rgba(255,26,26,0.6); }
+    70% { box-shadow: 0 0 0 20px rgba(255,26,26,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,26,26,0); }
+  }
+  .btn-record svg { pointer-events: none; }
+
+  .controls-mid {
+    display: flex; gap: 10px; align-items: center;
+  }
+
+  .btn-ctrl {
+    height: 44px; padding: 0 20px; border-radius: 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; gap: 8px;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .btn-ctrl:hover { background: var(--surface3); border-color: rgba(255,255,255,0.15); }
+  .btn-ctrl:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-ctrl.active { background: rgba(76,201,240,0.15); border-color: var(--accent3); color: var(--accent3); }
+
+  .timer {
+    font-family: 'DM Mono', monospace;
+    font-size: 28px; font-weight: 500; color: var(--text);
+    letter-spacing: 2px; margin-left: auto;
+  }
+  .timer.active { color: var(--accent); }
+
+  /* Noise filter controls */
+  .filter-row {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    margin-top: 20px; padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .filter-label {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .toggle-wrap {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toggle {
+    width: 40px; height: 22px; border-radius: 11px;
+    background: var(--surface3); border: 1px solid var(--border);
+    position: relative; cursor: pointer; transition: background 0.2s;
+  }
+  .toggle.on { background: var(--accent); border-color: var(--accent); }
+  .toggle::after {
+    content: ''; position: absolute;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: white; top: 2px; left: 2px;
+    transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .toggle.on::after { transform: translateX(18px); }
+
+  .slider-wrap { display: flex; align-items: center; gap: 10px; }
+  .slider-label { font-size: 12px; color: var(--text-dim); }
+  input[type=range] {
+    -webkit-appearance: none; height: 4px; border-radius: 2px;
+    background: var(--surface3); width: 120px; cursor: pointer;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent2); cursor: pointer;
+  }
+
+  /* Track list */
+  .tracks-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px; padding: 32px;
+    margin-bottom: 24px;
+  }
+
+  .tracks-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+
+  .tracks-empty {
+    text-align: center; padding: 40px;
+    color: var(--text-dim); font-family: 'DM Mono', monospace;
+    font-size: 12px; letter-spacing: 1px;
+  }
+  .tracks-empty div { font-size: 32px; margin-bottom: 12px; }
+
+  .track-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+    margin-bottom: 10px;
+    display: flex; align-items: center; gap: 14px;
+    transition: border-color 0.15s;
+    position: relative; overflow: hidden;
+  }
+  .track-item:hover { border-color: rgba(255,255,255,0.15); }
+  .track-item.selected { border-color: var(--accent2); }
+
+  .track-color {
+    width: 3px; height: 40px; border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .track-mini-wave {
+    flex: 1; height: 40px;
+  }
+  .track-mini-wave canvas { width: 100%; height: 100%; display: block; }
+
+  .track-info { min-width: 100px; }
+  .track-name {
+    font-size: 13px; font-weight: 500; margin-bottom: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 160px;
+  }
+  .track-dur {
+    font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-dim);
+  }
+
+  .track-actions { display: flex; gap: 6px; }
+  .btn-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--surface3); border: 1px solid var(--border);
+    color: var(--text-dim); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; font-size: 14px;
+  }
+  .btn-icon:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+  .btn-icon.danger:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* Timeline */
+  .timeline-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px; padding: 32px;
+    margin-bottom: 24px;
+  }
+
+  .timeline-ruler {
+    height: 24px; position: relative; margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .timeline-canvas-wrap {
+    position: relative; cursor: crosshair;
+  }
+
+  #timelineCanvas {
+    width: 100%; height: 100px;
+    display: block; border-radius: 8px;
+    background: var(--surface2);
+  }
+
+  .playhead {
+    position: absolute; top: 0; bottom: 0;
+    width: 2px; background: var(--gold);
+    pointer-events: none; z-index: 5;
+    box-shadow: 0 0 8px var(--gold);
+  }
+  .playhead::before {
+    content: ''; position: absolute; top: 0;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--gold); left: -4px;
+    box-shadow: 0 0 8px var(--gold);
+  }
+
+  .timeline-controls {
+    display: flex; align-items: center; gap: 12px; margin-top: 16px;
+  }
+
+  .playback-btns { display: flex; gap: 8px; }
+
+  .btn-play {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: var(--accent3); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; color: var(--bg);
+    box-shadow: 0 0 20px rgba(76,201,240,0.3);
+  }
+  .btn-play:hover { transform: scale(1.08); }
+
+  .position-display {
+    font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text-dim);
+    margin-left: auto;
+  }
+
+  /* Export section */
+  .export-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px; padding: 32px;
+  }
+
+  .format-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px; margin: 20px 0;
+  }
+
+  .format-card {
+    background: var(--surface2); border: 2px solid var(--border);
+    border-radius: 12px; padding: 16px 12px;
+    text-align: center; cursor: pointer; transition: all 0.15s;
+  }
+  .format-card:hover { border-color: rgba(255,255,255,0.2); }
+  .format-card.selected { border-color: var(--accent2); background: rgba(199,125,255,0.1); }
+  .format-card .fmt-name {
+    font-family: 'DM Mono', monospace; font-size: 16px;
+    font-weight: 500; color: var(--text); margin-bottom: 4px;
+  }
+  .format-card .fmt-desc { font-size: 10px; color: var(--text-dim); }
+
+  .export-options {
+    display: flex; gap: 16px; flex-wrap: wrap; align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .quality-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: 'DM Sans', sans-serif;
+    padding: 8px 14px; border-radius: 8px; font-size: 13px;
+    cursor: pointer; outline: none;
+  }
+
+  .btn-export {
+    height: 48px; padding: 0 32px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; color: white; font-family: 'DM Sans', sans-serif;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 4px 20px rgba(255,77,109,0.3);
+  }
+  .btn-export:hover { transform: translateY(-1px); box-shadow: 0 6px 25px rgba(255,77,109,0.4); }
+  .btn-export:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* Status bar */
+  .status-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 10px 40px;
+    display: flex; align-items: center; gap: 20px;
+    z-index: 100; font-family: 'DM Mono', monospace;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-dim);
+  }
+  .status-dot.recording { background: var(--accent); animation: blink 1s infinite; }
+  .status-dot.playing { background: var(--accent3); animation: blink 1s infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+  .status-msg { color: var(--text-dim); }
+
+  /* Toast */
+  .toast {
+    position: fixed; top: 24px; right: 24px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 20px;
+    font-size: 13px; z-index: 999; transition: all 0.3s;
+    transform: translateX(120%); opacity: 0;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .toast.show { transform: translateX(0); opacity: 1; }
+  .toast.success { border-color: #4ade80; }
+  .toast.error { border-color: var(--accent); }
+
+  /* Upload area */
+  .upload-area {
+    border: 2px dashed var(--border); border-radius: 12px;
+    padding: 24px; text-align: center;
+    cursor: pointer; transition: border-color 0.2s;
+    font-size: 13px; color: var(--text-dim);
+  }
+  .upload-area:hover { border-color: var(--accent2); color: var(--accent2); }
+  .upload-area input { display: none; }
+  .upload-area div { font-size: 24px; margin-bottom: 8px; }
+
+  /* Noise indicator */
+  .noise-meter {
+    display: flex; align-items: center; gap: 8px; margin-left: auto;
+  }
+  .noise-bars {
+    display: flex; gap: 2px; align-items: flex-end;
+  }
+  .noise-bar {
+    width: 4px; border-radius: 2px;
+    background: var(--surface3); transition: all 0.1s;
+  }
+
+  pb { padding-bottom: 80px; display: block; }
+</style>
+</head>
+<body>
+<div class="mesh"></div>
+
+<header>
+  <div class="logo">Podcast<span>Studio</span></div>
+  <div class="header-badge">v1.0 — Pro</div>
+</header>
+
+<div class="main">
+
+  <!-- Recording -->
+  <div class="record-section">
+    <div class="section-title">🎙 Grabación</div>
+    
+    <div class="visualizer-wrap">
+      <canvas id="waveformCanvas"></canvas>
+      <div class="vis-overlay">
+        <div class="vis-idle" id="visIdle">Presiona grabar para comenzar</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-record" id="btnRecord" title="Grabar">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="8" fill="white" id="recIcon"/>
+        </svg>
+      </button>
+
+      <div class="controls-mid">
+        <button class="btn-ctrl" id="btnPause" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
+          </svg>
+          Pausar
+        </button>
+        <button class="btn-ctrl" id="btnStop" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="4" y="4" width="16" height="16" rx="2"/>
+          </svg>
+          Detener
+        </button>
+      </div>
+
+      <div class="timer" id="timer">00:00:00</div>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">Filtros de ruido:</span>
+      
+      <div class="toggle-wrap">
+        <div class="toggle on" id="toggleNR" title="Reducción de ruido"></div>
+        <span style="font-size:12px; color: var(--text-dim)">Reducción de ruido</span>
+      </div>
+
+      <div class="toggle-wrap">
+        <div class="toggle on" id="toggleSilence" title="Detección de silencio"></div>
+        <span style="font-size:12px; color: var(--text-dim)">Silencio automático</span>
+      </div>
+
+      <div class="slider-wrap">
+        <span class="slider-label">Umbral:</span>
+        <input type="range" id="thresholdSlider" min="0" max="100" value="20">
+        <span class="slider-label" id="thresholdVal">20%</span>
+      </div>
+
+      <div class="noise-meter">
+        <span style="font-size:11px; color: var(--text-dim); font-family: 'DM Mono', monospace;">NIVEL</span>
+        <div class="noise-bars" id="noiseBars">
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+          <div class="noise-bar" style="height:8px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracks -->
+  <div class="tracks-section">
+    <div class="tracks-header">
+      <div class="section-title" style="margin-bottom:0">🎵 Pistas de Audio</div>
+      <label class="btn-ctrl" style="cursor:pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+        </svg>
+        Agregar archivo
+        <input type="file" id="fileInput" accept="audio/*" style="display:none" multiple>
+      </label>
+    </div>
+
+    <div id="tracksList">
+      <div class="tracks-empty" id="tracksEmpty">
+        <div>🎙️</div>
+        <div>Graba o sube archivos de audio para comenzar</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Timeline -->
+  <div class="timeline-section">
+    <div class="section-title">⏱ Línea de Tiempo</div>
+    
+    <div class="timeline-ruler" id="timelineRuler"></div>
+    
+    <div class="timeline-canvas-wrap" id="timelineWrap">
+      <canvas id="timelineCanvas" height="100"></canvas>
+      <div class="playhead" id="playhead" style="left:0; display:none"></div>
+    </div>
+
+    <div class="timeline-controls">
+      <div class="playback-btns">
+        <button class="btn-ctrl" id="btnSkipStart" title="Ir al inicio">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 20L9 12l10-8v16zM5 4v16H3V4h2z"/>
+          </svg>
+        </button>
+        <button class="btn-play" id="btnPlay" title="Reproducir">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" id="playIcon">
+            <path d="M8 5v14l11-7z"/>
+          </svg>
+        </button>
+        <button class="btn-ctrl" id="btnSkipEnd" title="Ir al final">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 4l10 8-10 8V4zm14 0v16h-2V4h2z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="slider-wrap" style="margin-left: 16px;">
+        <span class="slider-label">Vol:</span>
+        <input type="range" id="masterVol" min="0" max="100" value="80" style="width:80px">
+      </div>
+
+      <span class="position-display" id="posDisplay">0:00:00 / 0:00:00</span>
+    </div>
+  </div>
+
+  <!-- Export -->
+  <div class="export-section">
+    <div class="section-title">📦 Exportar</div>
+
+    <div class="format-grid">
+      <div class="format-card selected" data-fmt="webm">
+        <div class="fmt-name">WEBM</div>
+        <div class="fmt-desc">Nativo / Web</div>
+      </div>
+      <div class="format-card" data-fmt="wav">
+        <div class="fmt-name">WAV</div>
+        <div class="fmt-desc">Sin pérdida</div>
+      </div>
+      <div class="format-card" data-fmt="mp3">
+        <div class="fmt-name">MP3</div>
+        <div class="fmt-desc">Compatible</div>
+      </div>
+      <div class="format-card" data-fmt="ogg">
+        <div class="fmt-name">OGG</div>
+        <div class="fmt-desc">Open source</div>
+      </div>
+      <div class="format-card" data-fmt="flac">
+        <div class="fmt-name">FLAC</div>
+        <div class="fmt-desc">Alta calidad</div>
+      </div>
+    </div>
+
+    <div class="export-options">
+      <select class="quality-select" id="qualitySelect">
+        <option value="high">Alta calidad (320kbps)</option>
+        <option value="med" selected>Media (192kbps)</option>
+        <option value="low">Baja (128kbps)</option>
+      </select>
+      <div class="toggle-wrap">
+        <div class="toggle on" id="toggleNormalize"></div>
+        <span style="font-size:12px; color: var(--text-dim)">Normalizar audio</span>
+      </div>
+    </div>
+
+    <button class="btn-export" id="btnExport" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+      </svg>
+      Descargar Podcast
+    </button>
+  </div>
+
+  <pb></pb>
+</div>
+
+<!-- Status bar -->
+<div class="status-bar">
+  <div class="status-dot" id="statusDot"></div>
+  <span class="status-msg" id="statusMsg">Listo para grabar</span>
+  <span style="margin-left: auto;">PodcastStudio — Filtro de ruido activo</span>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ====== STATE ======
+const state = {
+  isRecording: false,
+  isPaused: false,
+  isPlaying: false,
+  mediaRecorder: null,
+  audioChunks: [],
+  stream: null,
+  audioCtx: null,
+  analyser: null,
+  gainNode: null,
+  noiseGate: null,
+  tracks: [],
+  selectedTrack: -1,
+  selectedFormat: 'webm',
+  startTime: 0,
+  pausedTime: 0,
+  timerInterval: null,
+  playbackTime: 0,
+  playbackInterval: null,
+  filterNR: true,
+  filterSilence: true,
+  threshold: 20,
+  waveAnimId: null,
+};
+
+// ====== AUDIO ENGINE ======
+async function initAudio() {
+  if (state.audioCtx) return;
+  state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function setupNoiseReduction(stream) {
+  const ctx = state.audioCtx;
+  const source = ctx.createMediaStreamSource(stream);
+  
+  // Highpass to remove low rumble
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 80;
+  hp.Q.value = 0.5;
+
+  // Lowpass to remove high hiss
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 8000;
+  lp.Q.value = 0.5;
+
+  // Compressor (dynamic range)
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -24;
+  compressor.knee.value = 10;
+  compressor.ratio.value = 4;
+  compressor.attack.value = 0.005;
+  compressor.release.value = 0.1;
+
+  // Gain
+  const gain = ctx.createGain();
+  gain.gain.value = 1.2;
+  state.gainNode = gain;
+
+  // Analyser
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  state.analyser = analyser;
+
+  // Chain
+  source.connect(hp);
+  hp.connect(lp);
+  lp.connect(compressor);
+  compressor.connect(gain);
+  gain.connect(analyser);
+
+  // Create destination for recording with NR applied
+  const dest = ctx.createMediaStreamDestination();
+  gain.connect(dest);
+
+  return { dest, analyser };
+}
+
+// ====== RECORDING ======
+async function startRecording() {
+  await initAudio();
+
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        sampleRate: 44100,
+        channelCount: 1,
+      }
+    });
+
+    const { dest, analyser } = setupNoiseReduction(state.stream);
+
+    const mimeType = getSupportedMime();
+    state.mediaRecorder = new MediaRecorder(dest.stream, { mimeType });
+    state.audioChunks = [];
+
+    state.mediaRecorder.ondataavailable = e => {
+      if (e.data.size > 0) state.audioChunks.push(e.data);
+    };
+
+    state.mediaRecorder.onstop = () => {
+      const blob = new Blob(state.audioChunks, { type: mimeType });
+      const trackName = `Grabación ${state.tracks.length + 1}`;
+      addTrack(blob, trackName, mimeType, true); // true = autoDescarga
+    };
+
+    state.mediaRecorder.start(100);
+    state.isRecording = true;
+    state.isPaused = false;
+    state.startTime = Date.now() - state.pausedTime;
+    state.pausedTime = 0;
+
+    startTimer();
+    startWaveform();
+    updateUI();
+    setStatus('recording', '● Grabando...');
+    showToast('Grabación iniciada', 'success');
+  } catch (err) {
+    showToast('No se pudo acceder al micrófono: ' + err.message, 'error');
+  }
+}
+
+function pauseRecording() {
+  if (!state.mediaRecorder) return;
+  if (!state.isPaused) {
+    state.mediaRecorder.pause();
+    state.isPaused = true;
+    state.pausedTime = Date.now() - state.startTime;
+    clearInterval(state.timerInterval);
+    setStatus('idle', '⏸ Grabación pausada');
+  } else {
+    state.mediaRecorder.resume();
+    state.isPaused = false;
+    state.startTime = Date.now() - state.pausedTime;
+    startTimer();
+    setStatus('recording', '● Grabando...');
+  }
+  updateUI();
+}
+
+function stopRecording() {
+  if (!state.mediaRecorder) return;
+  state.mediaRecorder.stop();
+  state.stream.getTracks().forEach(t => t.stop());
+  state.isRecording = false;
+  state.isPaused = false;
+  state.pausedTime = 0;
+  clearInterval(state.timerInterval);
+  cancelAnimationFrame(state.waveAnimId);
+  document.getElementById('timer').textContent = '00:00:00';
+  clearWaveform();
+  updateUI();
+  setStatus('idle', 'Grabación completada');
+  showToast('Pista guardada ✓', 'success');
+}
+
+function getSupportedMime() {
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+  for (const t of types) if (MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+
+// ====== TIMER ======
+function startTimer() {
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    const elapsed = Date.now() - state.startTime;
+    document.getElementById('timer').textContent = msToTime(elapsed);
+  }, 100);
+}
+
+function msToTime(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+
+// ====== WAVEFORM VISUALIZER ======
+function startWaveform() {
+  const canvas = document.getElementById('waveformCanvas');
+  const ctx = canvas.getContext('2d');
+  document.getElementById('visIdle').style.display = 'none';
+
+  function draw() {
+    if (!state.analyser) return;
+    state.waveAnimId = requestAnimationFrame(draw);
+
+    const bufLen = state.analyser.frequencyBinCount;
+    const dataArr = new Uint8Array(bufLen);
+    state.analyser.getByteTimeDomainData(dataArr);
+
+    const W = canvas.parentElement.clientWidth;
+    const H = canvas.parentElement.clientHeight;
+    canvas.width = W; canvas.height = H;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Noise gate visual
+    const level = getAudioLevel(dataArr);
+    const threshold = state.threshold / 100;
+    const isSilenced = state.filterSilence && level < threshold;
+
+    // Draw waveform
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isSilenced
+      ? 'rgba(122,122,154,0.4)'
+      : 'rgba(255,77,109,0.9)';
+
+    ctx.beginPath();
+    const sliceW = W / bufLen;
+    let x = 0;
+    for (let i = 0; i < bufLen; i++) {
+      const v = dataArr[i] / 128.0;
+      const y = (v * H) / 2;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      x += sliceW;
+    }
+    ctx.stroke();
+
+    // Glow if active
+    if (!isSilenced) {
+      ctx.shadowColor = 'rgba(255,77,109,0.4)';
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Update noise meter
+    updateNoiseMeter(level);
+  }
+  draw();
+}
+
+function getAudioLevel(dataArr) {
+  let sum = 0;
+  for (let i = 0; i < dataArr.length; i++) {
+    sum += Math.abs(dataArr[i] - 128);
+  }
+  return (sum / dataArr.length) / 128;
+}
+
+function clearWaveform() {
+  const canvas = document.getElementById('waveformCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById('visIdle').style.display = '';
+}
+
+// ====== NOISE METER ======
+function updateNoiseMeter(level) {
+  const bars = document.querySelectorAll('.noise-bar');
+  const active = Math.round(level * bars.length * 3);
+  bars.forEach((bar, i) => {
+    const heights = [8, 12, 16, 20, 18, 14, 10, 8];
+    const h = heights[i];
+    bar.style.height = `${h}px`;
+    if (i < active) {
+      const color = active > 6 ? '#ff4d6d' : active > 4 ? '#ffd60a' : '#4cc9f0';
+      bar.style.background = color;
+    } else {
+      bar.style.background = 'var(--surface3)';
+    }
+  });
+}
+
+// ====== TRACKS ======
+function addTrack(blob, name, type, autoDownload = false) {
+  const id = Date.now();
+  const url = URL.createObjectURL(blob);
+  const colors = ['#ff4d6d','#c77dff','#4cc9f0','#ffd60a','#4ade80','#fb923c'];
+  const color = colors[state.tracks.length % colors.length];
+
+  // Get duration
+  const audio = new Audio(url);
+  audio.onloadedmetadata = () => {
+    const track = { id, blob, url, name, type, duration: audio.duration, color, audio };
+    state.tracks.push(track);
+    renderTracks();
+    drawTimeline();
+    document.getElementById('btnExport').disabled = false;
+    document.getElementById('btnPlay').disabled = false;
+
+    // Auto-descarga al terminar de grabar
+    if (autoDownload) {
+      const ext = blob.type.includes('ogg') ? 'ogg' : 'webm';
+      setTimeout(() => showDownloadModal(url, `${name}.${ext}`, blob), 600);
+      showToast('🎙️ Grabación lista — ¡descárgala!', 'success');
+    }
+  };
+}
+
+// Descarga individual de cualquier pista
+function downloadTrack(idx) {
+  const track = state.tracks[idx];
+  const ext = track.blob.type.includes('ogg') ? 'ogg' : 'webm';
+  showDownloadModal(track.url, `${track.name}.${ext}`, track.blob);
+}
+
+function renderTracks() {
+  const list = document.getElementById('tracksList');
+  const empty = document.getElementById('tracksEmpty');
+
+  if (state.tracks.length === 0) {
+    empty.style.display = '';
+    return;
+  }
+  empty.style.display = 'none';
+
+  // Rebuild
+  list.innerHTML = '';
+  if (empty) list.appendChild(empty);
+  empty.style.display = 'none';
+
+  state.tracks.forEach((track, idx) => {
+    const div = document.createElement('div');
+    div.className = `track-item${state.selectedTrack === idx ? ' selected' : ''}`;
+    div.innerHTML = `
+      <div class="track-color" style="background: ${track.color}"></div>
+      <div class="track-mini-wave">
+        <canvas id="mini-${track.id}" height="40"></canvas>
+      </div>
+      <div class="track-info">
+        <div class="track-name" title="${track.name}">${track.name}</div>
+        <div class="track-dur">${formatDur(track.duration)}</div>
+      </div>
+      <div class="track-actions">
+        <button class="btn-icon" title="Reproducir" onclick="playTrack(${idx})">▶</button>
+        <button class="btn-icon" title="Descargar" onclick="downloadTrack(${idx})">⬇️</button>
+        <button class="btn-icon" title="Renombrar" onclick="renameTrack(${idx})">✏️</button>
+        <button class="btn-icon danger" title="Eliminar" onclick="deleteTrack(${idx})">🗑</button>
+      </div>
+    `;
+    list.appendChild(div);
+
+    // Draw mini waveform from blob
+    drawMiniWave(track, idx);
+  });
+}
+
+function drawMiniWave(track, idx) {
+  const canvas = document.getElementById(`mini-${track.id}`);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.parentElement.clientWidth || 200;
+  canvas.width = W; canvas.height = 40;
+
+  if (state.audioCtx && track.blob) {
+    track.blob.arrayBuffer().then(buf => {
+      state.audioCtx.decodeAudioData(buf.slice(0)).then(decoded => {
+        const data = decoded.getChannelData(0);
+        const step = Math.ceil(data.length / W);
+        ctx.clearRect(0, 0, W, 40);
+        ctx.strokeStyle = track.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < W; i++) {
+          let max = 0;
+          for (let j = 0; j < step; j++) {
+            const val = Math.abs(data[i * step + j] || 0);
+            if (val > max) max = val;
+          }
+          const h = max * 36;
+          ctx.moveTo(i, 20 - h / 2);
+          ctx.lineTo(i, 20 + h / 2);
+        }
+        ctx.stroke();
+      }).catch(() => drawFallbackMini(canvas, track.color));
+    });
+  } else {
+    drawFallbackMini(canvas, track.color);
+  }
+}
+
+function drawFallbackMini(canvas, color) {
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = color + '80';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < canvas.width; x++) {
+    const y = 20 + Math.sin(x * 0.3) * 10 * Math.random();
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function deleteTrack(idx) {
+  URL.revokeObjectURL(state.tracks[idx].url);
+  state.tracks.splice(idx, 1);
+  if (state.tracks.length === 0) {
+    document.getElementById('btnExport').disabled = true;
+  }
+  renderTracks();
+  drawTimeline();
+}
+
+function renameTrack(idx) {
+  const name = prompt('Nuevo nombre:', state.tracks[idx].name);
+  if (name) {
+    state.tracks[idx].name = name;
+    renderTracks();
+  }
+}
+
+function playTrack(idx) {
+  const track = state.tracks[idx];
+  // Stop any playing
+  state.tracks.forEach(t => { if (t.audioEl) { t.audioEl.pause(); t.audioEl.currentTime = 0; } });
+  const el = new Audio(track.url);
+  el.volume = document.getElementById('masterVol').value / 100;
+  el.play();
+  track.audioEl = el;
+  setStatus('playing', `▶ Reproduciendo: ${track.name}`);
+  el.onended = () => setStatus('idle', 'Listo para grabar');
+}
+
+// ====== TIMELINE ======
+function drawTimeline() {
+  const canvas = document.getElementById('timelineCanvas');
+  const W = canvas.parentElement.clientWidth || 800;
+  canvas.width = W; canvas.height = 100;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, W, 100);
+
+  if (state.tracks.length === 0) {
+    ctx.fillStyle = 'rgba(122,122,154,0.3)';
+    ctx.font = '12px DM Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('Sin pistas', W / 2, 55);
+    return;
+  }
+
+  const totalDur = getTotalDuration();
+  if (totalDur === 0) return;
+
+  const rowH = Math.min(90 / state.tracks.length, 40);
+  const pad2 = 5;
+
+  state.tracks.forEach((track, i) => {
+    const y = pad2 + i * (rowH + 4);
+    const w = (track.duration / totalDur) * W;
+
+    // Background
+    ctx.fillStyle = track.color + '22';
+    roundRect(ctx, 0, y, w, rowH - 4, 4);
+    ctx.fill();
+
+    // Border
+    ctx.strokeStyle = track.color + '88';
+    ctx.lineWidth = 1;
+    roundRect(ctx, 0, y, w, rowH - 4, 4);
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = track.color;
+    ctx.font = `11px DM Mono, monospace`;
+    ctx.textAlign = 'left';
+    ctx.fillText(track.name, 8, y + rowH / 2 + 4);
+  });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function getTotalDuration() {
+  return state.tracks.reduce((max, t) => Math.max(max, t.duration), 0);
+}
+
+function formatDur(s) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = Math.floor(s % 60);
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+  return `${pad(m)}:${pad(sec)}`;
+}
+
+// ====== PLAYBACK ======
+let mixSource = null;
+
+function togglePlayback() {
+  if (state.isPlaying) {
+    stopPlayback();
+  } else {
+    startPlayback();
+  }
+}
+
+function startPlayback() {
+  if (state.tracks.length === 0) { showToast('No hay pistas para reproducir', 'error'); return; }
+  
+  state.tracks.forEach(track => {
+    const el = new Audio(track.url);
+    el.volume = document.getElementById('masterVol').value / 100;
+    el.play();
+    track.audioEl = el;
+    el.onended = () => {};
+  });
+
+  state.isPlaying = true;
+  const totalDur = getTotalDuration();
+
+  document.getElementById('playhead').style.display = '';
+  document.getElementById('playIcon').innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  setStatus('playing', '▶ Reproduciendo mezcla...');
+
+  const startAt = Date.now();
+  state.playbackInterval = setInterval(() => {
+    const elapsed = (Date.now() - startAt) / 1000;
+    const pct = Math.min(elapsed / totalDur, 1);
+    const W = document.getElementById('timelineCanvas').width;
+    document.getElementById('playhead').style.left = `${pct * W}px`;
+    document.getElementById('posDisplay').textContent = `${formatDur(elapsed)} / ${formatDur(totalDur)}`;
+
+    if (elapsed >= totalDur) stopPlayback();
+  }, 50);
+}
+
+function stopPlayback() {
+  clearInterval(state.playbackInterval);
+  state.tracks.forEach(t => { if (t.audioEl) { t.audioEl.pause(); t.audioEl.currentTime = 0; } });
+  state.isPlaying = false;
+  document.getElementById('playIcon').innerHTML = '<path d="M8 5v14l11-7z"/>';
+  document.getElementById('playhead').style.display = 'none';
+  setStatus('idle', 'Listo para grabar');
+}
+
+// ====== EXPORT ======
+async function exportAudio() {
+  if (state.tracks.length === 0) { showToast('No hay pistas para exportar', 'error'); return; }
+
+  const fmt = state.selectedFormat;
+  showToast(`Preparando exportación...`, '');
+
+  try {
+    if (fmt === 'wav') {
+      for (const track of state.tracks) {
+        const buf = await track.blob.arrayBuffer();
+        const decoded = await state.audioCtx.decodeAudioData(buf.slice(0));
+        const wavBlob = audioBufferToWav(decoded);
+        await downloadBlob(wavBlob, `${track.name}.wav`, 'audio/wav');
+      }
+    } else {
+      for (const track of state.tracks) {
+        const ext = track.blob.type.includes('ogg') ? 'ogg' : 'webm';
+        const filename = `${track.name}.${ext}`;
+        await downloadBlob(track.blob, filename, track.blob.type);
+      }
+    }
+  } catch(e) {
+    showToast('Error al exportar: ' + e.message, 'error');
+  }
+}
+
+// Modal de descarga para Android
+function showDownloadModal(url, filename, blob) {
+  // Eliminar modal previo si existe
+  const prev = document.getElementById('dlModal');
+  if (prev) prev.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'dlModal';
+  modal.style.cssText = `
+    position:fixed; inset:0; background:rgba(0,0,0,0.85);
+    display:flex; align-items:center; justify-content:center;
+    z-index:9999; padding:24px;
+  `;
+
+  const sizeMB = (blob.size / 1024 / 1024).toFixed(2);
+
+  modal.innerHTML = `
+    <div style="
+      background:#1a1a28; border:1px solid rgba(255,255,255,0.1);
+      border-radius:20px; padding:32px; max-width:360px; width:100%;
+      text-align:center;
+    ">
+      <div style="font-size:48px; margin-bottom:16px;">📥</div>
+      <div style="font-family:'Playfair Display',serif; font-size:20px; font-weight:700; margin-bottom:8px; color:#e8e8f0;">
+        Listo para descargar
+      </div>
+      <div style="color:#7a7a9a; font-size:13px; margin-bottom:4px; font-family:'DM Mono',monospace;">
+        ${filename}
+      </div>
+      <div style="color:#7a7a9a; font-size:12px; margin-bottom:28px;">
+        ${sizeMB} MB · ${blob.type || 'audio'}
+      </div>
+
+      <!-- Botón principal: abre en nueva pestaña (Android guarda automático) -->
+      <a href="${url}" target="_blank" download="${filename}"
+        style="
+          display:block; padding:14px 24px; border-radius:12px;
+          background:linear-gradient(135deg,#ff4d6d,#c77dff);
+          color:white; font-weight:600; font-size:15px;
+          text-decoration:none; margin-bottom:12px;
+          box-shadow: 0 4px 20px rgba(255,77,109,0.35);
+        "
+        onclick="showToast('Manteniendo el archivo descargado ✓','success'); setTimeout(()=>document.getElementById('dlModal').remove(),2000);"
+      >
+        ⬇️ Descargar archivo
+      </a>
+
+      <!-- Alternativa: abrir el audio directamente en el navegador -->
+      <a href="${url}" target="_blank"
+        style="
+          display:block; padding:12px 24px; border-radius:12px;
+          background:#22223a; border:1px solid rgba(255,255,255,0.08);
+          color:#c77dff; font-size:13px; text-decoration:none;
+          margin-bottom:12px;
+        "
+      >
+        🔊 Abrir y escuchar en navegador
+      </a>
+
+      <div style="color:#7a7a9a; font-size:11px; margin-bottom:20px; line-height:1.5;">
+        💡 En Android: toca <strong style="color:#e8e8f0">Descargar</strong> → Chrome pedirá confirmación → el archivo irá a tu carpeta <strong style="color:#e8e8f0">Descargas</strong>
+      </div>
+
+      <button onclick="document.getElementById('dlModal').remove()"
+        style="
+          background:transparent; border:1px solid rgba(255,255,255,0.1);
+          color:#7a7a9a; padding:10px 24px; border-radius:10px;
+          font-size:13px; cursor:pointer; width:100%;
+        "
+      >Cerrar</button>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+}
+
+function audioBufferToWav(buffer) {
+  const numChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const length = buffer.length * numChannels * 2;
+  const arrayBuffer = new ArrayBuffer(44 + length);
+  const view = new DataView(arrayBuffer);
+
+  const writeString = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + length, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * 2, true);
+  view.setUint16(32, numChannels * 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, 'data');
+  view.setUint32(40, length, true);
+
+  let offset = 44;
+  for (let i = 0; i < buffer.length; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([arrayBuffer], { type: 'audio/wav' });
+}
+
+async function downloadBlob(blob, filename, type) {
+  const url = URL.createObjectURL(blob);
+
+  // Método 1: File System Access API (Chrome Android moderno)
+  if (window.showSaveFilePicker) {
+    try {
+      const ext = filename.split('.').pop();
+      const mimeMap = { wav:'audio/wav', webm:'audio/webm', ogg:'audio/ogg', mp3:'audio/mpeg' };
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: 'Audio', accept: { [mimeMap[ext] || type]: [`.${ext}`] } }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      showToast(`✓ Guardado: ${filename}`, 'success');
+      URL.revokeObjectURL(url);
+      return;
+    } catch(e) {
+      if (e.name === 'AbortError') { URL.revokeObjectURL(url); return; }
+    }
+  }
+
+  // Método 2: click() estándar + modal de respaldo para Android
+  try {
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Mostrar modal como confirmación / alternativa visual en Android
+    setTimeout(() => showDownloadModal(url, filename, blob), 600);
+    return;
+  } catch(e) {}
+
+  // Método 3: Modal siempre
+  showDownloadModal(url, filename, blob);
+}
+
+// ====== FILE UPLOAD ======
+document.getElementById('fileInput').addEventListener('change', async (e) => {
+  await initAudio();
+  for (const file of e.target.files) {
+    addTrack(file, file.name.replace(/\.[^.]+$/, ''), file.type);
+  }
+  e.target.value = '';
+  showToast(`${e.target.files.length} archivo(s) agregado(s)`, 'success');
+});
+
+// ====== UI EVENTS ======
+document.getElementById('btnRecord').addEventListener('click', () => {
+  if (state.isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+});
+document.getElementById('btnPause').addEventListener('click', pauseRecording);
+document.getElementById('btnStop').addEventListener('click', stopRecording);
+document.getElementById('btnPlay').addEventListener('click', togglePlayback);
+document.getElementById('btnSkipStart').addEventListener('click', () => { stopPlayback(); });
+document.getElementById('btnExport').addEventListener('click', exportAudio);
+
+document.getElementById('thresholdSlider').addEventListener('input', (e) => {
+  state.threshold = Number(e.target.value);
+  document.getElementById('thresholdVal').textContent = `${state.threshold}%`;
+});
+
+// Toggles
+['toggleNR', 'toggleSilence', 'toggleNormalize'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function() {
+    this.classList.toggle('on');
+  });
+});
+
+// Format cards
+document.querySelectorAll('.format-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.format-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    state.selectedFormat = card.dataset.fmt;
+  });
+});
+
+// Timeline click to seek
+document.getElementById('timelineCanvas').addEventListener('click', (e) => {
+  const rect = e.target.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const totalDur = getTotalDuration();
+  if (totalDur > 0) {
+    document.getElementById('posDisplay').textContent = `${formatDur(pct * totalDur)} / ${formatDur(totalDur)}`;
+  }
+});
+
+// ====== UI UPDATE ======
+function updateUI() {
+  const rec = state.isRecording;
+  const btn = document.getElementById('btnRecord');
+  const recIcon = document.getElementById('recIcon');
+  const timer = document.getElementById('timer');
+
+  btn.classList.toggle('recording', rec && !state.isPaused);
+  document.getElementById('btnPause').disabled = !rec;
+  document.getElementById('btnStop').disabled = !rec;
+  timer.classList.toggle('active', rec);
+
+  // Change record icon to stop square when recording
+  if (rec) {
+    recIcon.setAttribute('rx', '4');
+    btn.setAttribute('title', 'Detener');
+  } else {
+    recIcon.removeAttribute('rx');
+    btn.setAttribute('title', 'Grabar');
+  }
+
+  const pauseBtn = document.getElementById('btnPause');
+  pauseBtn.innerHTML = state.isPaused
+    ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg> Continuar`
+    : `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg> Pausar`;
+}
+
+function setStatus(type, msg) {
+  const dot = document.getElementById('statusDot');
+  const text = document.getElementById('statusMsg');
+  dot.className = 'status-dot' + (type !== 'idle' ? ` ${type}` : '');
+  text.textContent = msg;
+}
+
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  const icon = type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ';
+  t.innerHTML = `<span style="color: ${type === 'success' ? '#4ade80' : type === 'error' ? 'var(--accent)' : 'var(--accent3)'}">${icon}</span> ${msg}`;
+  t.className = `toast show ${type}`;
+  setTimeout(() => { t.className = 'toast'; }, 3500);
+}
+
+// Init
+window.addEventListener('resize', () => { drawTimeline(); });
+drawTimeline();
+initAudio().then(() => {}); // pre-init
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.target.closest('input,select')) {
+    e.preventDefault();
+    if (state.isRecording) pauseRecording();
+    else togglePlayback();
+  }
+  if (e.code === 'KeyR' && !e.target.closest('input,select') && !state.isRecording) {
+    startRecording();
+  }
+});
+</script>
+</body>
+</html>
